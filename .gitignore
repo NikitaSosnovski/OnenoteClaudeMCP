@@ -1,0 +1,13 @@
+.gradle/
+.kotlin/
+build/
+.idea/
+*.iml
+.env
+config.local.properties
+*.db
+*.db-shm
+*.db-wal
+*.dpapi
+*.pdf
+*.log

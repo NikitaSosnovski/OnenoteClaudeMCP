@@ -10,10 +10,8 @@ import org.jsoup.nodes.Document
 import org.jsoup.safety.Safelist
 import java.io.ByteArrayOutputStream
 import java.nio.file.Path
-import java.util.UUID
 
 enum class PdfMode { ATTACHMENT, PRINTOUT, BOTH }
-data class PagePayload(val contentType: String, val bytes: ByteArray)
 
 class DocumentService(private val fontPath: Path? = null) {
     private val extensions = listOf(TablesExtension.create())
@@ -55,39 +53,4 @@ class DocumentService(private val fontPath: Path? = null) {
         }
     }
 
-    fun notePayload(title: String, markdown: String): PagePayload = checked(PagePayload("text/html; charset=utf-8", html(title, markdown).toByteArray(Charsets.UTF_8)))
-
-    fun pdfPayload(title: String, markdown: String, mode: PdfMode): PagePayload {
-        val pdf = pdf(title, markdown)
-        if (mode != PdfMode.ATTACHMENT) {
-            org.apache.pdfbox.pdmodel.PDDocument.load(pdf).use {
-                require(it.numberOfPages <= 20) { "Printouts are limited to 20 PDF pages in this version. Shorten the document or explicitly choose attachment mode." }
-            }
-        }
-        val doc = Jsoup.parse("<html><head></head><body></body></html>")
-        doc.title(title)
-        doc.body().appendElement("h1").text(title)
-        doc.body().appendElement("p").text("Generated document. The printout, when present, consists of images; the PDF attachment preserves the original file.")
-        val filename = title.replace(Regex("[^\\p{L}\\p{N} ._-]"), "_").take(80) + ".pdf"
-        if (mode != PdfMode.PRINTOUT) doc.body().appendElement("object")
-            .attr("data", "name:document").attr("data-attachment", filename).attr("type", "application/pdf")
-        if (mode != PdfMode.ATTACHMENT) doc.body().appendElement("img")
-            .attr("data-render-src", "name:document").attr("alt", "PDF printout").attr("width", "800")
-        doc.outputSettings().syntax(Document.OutputSettings.Syntax.xml)
-        val boundary = "onenote-${UUID.randomUUID()}"
-        val bytes = ByteArrayOutputStream().use { output ->
-            fun text(value: String) { output.write(value.toByteArray(Charsets.UTF_8)) }
-            text("--$boundary\r\nContent-Disposition: form-data; name=\"Presentation\"\r\nContent-Type: text/html; charset=utf-8\r\n\r\n${doc.outerHtml()}\r\n")
-            text("--$boundary\r\nContent-Disposition: form-data; name=\"document\"\r\nContent-Type: application/pdf\r\n\r\n")
-            output.write(pdf)
-            text("\r\n--$boundary--\r\n")
-            output.toByteArray()
-        }
-        return checked(PagePayload("multipart/form-data; boundary=$boundary", bytes))
-    }
-
-    private fun checked(payload: PagePayload): PagePayload {
-        require(payload.bytes.size <= 3_900_000) { "Complete request exceeds the 3.9 MB application limit. Shorten the document." }
-        return payload
-    }
 }

@@ -41,7 +41,7 @@ class StdioTest {
             val tools = receive(2).getValue("result").jsonObject.getValue("tools").jsonArray
             assertEquals(8, tools.size)
             assertTrue(tools.any { it.jsonObject["name"]?.jsonPrimitive?.content == "create_pdf_page" })
-            send("""{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_notebooks","arguments":{}}}""")
+            send("""{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_sections","arguments":{"parent_type":"invalid","parent_id":"test"}}}""")
             assertTrue(receive(3).getValue("result").jsonObject.getValue("isError").jsonPrimitive.boolean)
             send("""{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"create_pdf_page","arguments":{"section_id":"x","title":"test","markdown":"test","request_id":"test-12345","mode":"invalid"}}}""")
             assertTrue(receive(4).getValue("result").jsonObject.getValue("isError").jsonPrimitive.boolean)

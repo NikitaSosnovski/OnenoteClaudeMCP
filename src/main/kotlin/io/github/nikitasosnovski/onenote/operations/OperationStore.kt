@@ -13,7 +13,7 @@ class OperationStore(path: Path) : AutoCloseable {
     init {
         connection.createStatement().use {
             it.execute("PRAGMA busy_timeout=5000")
-            it.execute("CREATE TABLE IF NOT EXISTS operations (id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, result TEXT)")
+            it.execute("CREATE TABLE IF NOT EXISTS operations (id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, result TEXT, page_id TEXT)")
         }
     }
     @Synchronized fun reserve(id: String, fingerprint: String): String? {
@@ -22,13 +22,18 @@ class OperationStore(path: Path) : AutoCloseable {
             it.setString(1, id); it.setString(2, fingerprint)
             if (it.executeUpdate() == 1) return null
         }
-        connection.prepareStatement("SELECT fingerprint,result FROM operations WHERE id=?").use {
+        connection.prepareStatement("SELECT fingerprint,result,page_id FROM operations WHERE id=?").use {
             it.setString(1, id)
             it.executeQuery().use { row ->
                 check(row.next())
                 require(row.getString(1) == fingerprint) { "request_id was already used for different input." }
-                return row.getString(2) ?: error("Previous creation has an uncertain outcome. Inspect OneNote before attempting a new request ID.")
+                return row.getString(2) ?: error("Previous creation has an uncertain outcome. Page ID: ${row.getString(3) ?: "unknown"}. Inspect OneNote before attempting a new request ID.")
             }
+        }
+    }
+    @Synchronized fun pageCreated(id: String, pageId: String) {
+        connection.prepareStatement("UPDATE operations SET page_id=? WHERE id=?").use {
+            it.setString(1, pageId); it.setString(2, id); it.executeUpdate()
         }
     }
     @Synchronized fun complete(id: String, result: String) {

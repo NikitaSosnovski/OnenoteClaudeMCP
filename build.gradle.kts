@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "io.github.nikitasosnovski"
-version = "0.1.0"
+version = "0.2.0"
 repositories { mavenCentral() }
 
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_21) } }
@@ -18,9 +18,6 @@ tasks.withType<JavaCompile>().configureEach { options.release.set(21) }
 
 dependencies {
     implementation("io.modelcontextprotocol:kotlin-sdk-server:0.17.0")
-    implementation("io.ktor:ktor-client-cio:3.6.1")
-    implementation("com.microsoft.azure:msal4j:1.26.1")
-    implementation("net.java.dev.jna:jna-platform:5.19.1")
     implementation("org.jsoup:jsoup:1.24.1")
     implementation("org.commonmark:commonmark:0.33.0")
     implementation("org.commonmark:commonmark-ext-gfm-tables:0.33.0")
@@ -30,7 +27,6 @@ dependencies {
     testImplementation(kotlin("test-junit5"))
     testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-    testImplementation("io.ktor:ktor-client-mock:3.6.1")
 }
 
 application {

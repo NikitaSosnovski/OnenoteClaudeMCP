@@ -28,19 +28,6 @@ class DocumentsTest {
         assertContains(html, "&lt;title&gt;")
     }
 
-    @Test fun `all pdf modes produce matching multipart references`() {
-        for (mode in PdfMode.entries) {
-            val payload = service.pdfPayload("Study guide", "# Notes\nHello", mode)
-            val text = payload.bytes.toString(Charsets.ISO_8859_1)
-            assertContains(payload.contentType, "multipart/form-data; boundary=")
-            assertContains(text, "name=\"Presentation\"")
-            assertContains(text, "name=\"document\"")
-            assertContains(text, "%PDF-")
-            assertEquals(mode != PdfMode.PRINTOUT, text.contains("<object"))
-            assertEquals(mode != PdfMode.ATTACHMENT, text.contains("data-render-src=\"name:document\""))
-        }
-    }
-
     @Test fun `invalid document inputs fail before rendering`() {
         assertFailsWith<IllegalArgumentException> { service.pdf("", "text") }
         assertFailsWith<IllegalArgumentException> { service.pdf("title", "x".repeat(200001)) }

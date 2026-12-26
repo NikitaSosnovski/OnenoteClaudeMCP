@@ -1,36 +1,39 @@
-# Architecture and next milestones
+# Architecture
 
-The application has one Gradle module with boundaries enforced through packages:
+Claude Desktop → MCP over stdio → Kotlin services → JSON over stdin/stdout → Windows PowerShell STA process → OneNote COM.
 
-- `config`: environment/properties settings.
-- `auth`: MSAL4J delegated sign-in and DPAPI-backed token persistence.
-- `graph`: authenticated HTTP, bounded read retries and validated continuation URLs.
-- `onenote`: page reading and publishing orchestration.
-- `documents`: sanitized Markdown, HTML/PDF rendering and multipart encoding.
-- `operations`: durable request reservation and completed-result storage.
-- `mcp`: official Kotlin SDK tool definitions and stdio transport.
+Packages:
 
-## Read flow
+- `desktop`: allowlisted COM calls and secure namespace-aware XML parsing.
+- `onenote`: direct-child hierarchy listing, page text extraction, pagination and publishing.
+- `documents`: sanitized Markdown → HTML → PDF, PDFBox rasterization, OneNote page XML.
+- `operations`: SQLite request fingerprints, allocated page IDs and completed results.
+- `mcp`: eight official Kotlin SDK tools and protocol lifecycle.
 
-Claude tool → NoteReader → GraphClient → Microsoft Graph → HTML-to-text conversion → bounded MCP response.
+## Desktop bridge
 
-Image/attachment contents are not read. Note content is labeled as untrusted source material. Page-title search filters one metadata batch at a time, so a zero-match batch is not necessarily the end of search.
+Each operation runs the bundled script in a short-lived STA Windows PowerShell process. Arguments are JSON data on stdin; no request content is interpolated into shell commands. Calls time out after 90 seconds and bound the captured output. PowerShell/COM errors are summarized without exposing full page XML. XML parsing disables DTDs/external entities.
 
-## Write flow
+The bridge supports hierarchy reads, page reads, page allocation, content updates and links. A notebook/section creation helper is available only through an explicit CLI command. No delete operation or arbitrary script execution tool is exposed.
 
-Claude content → validate and render → reserve request ID → Graph POST → record result → return page links.
+## Publishing
 
-For PDF creation, the Presentation HTML references the PDF binary part using `object` for attachment and `img data-render-src` for printout. The complete multipart body is measured before sending. The service does not fetch arbitrary assets, URLs or local files from model-supplied content.
+1. Validate Markdown and prepare artifacts before any OneNote write.
+2. Reserve a request ID and fingerprint in `desktop-operations.db`.
+3. Allocate a blank page and immediately persist its ID.
+4. Update the new page's title/text, PDF attachment and/or image printouts.
+5. Read the page back to compare title, attachment count and image count; compare attachment bytes when the cached file is available.
+6. Persist the result. Verified creations delete temporary artifacts; uncertain/unverified operations retain them.
 
-Only read operations retry throttling/service-unavailable responses. A write may succeed remotely despite a local timeout, so pending reservations block subsequent attempts. This does not claim exactly-once delivery. Automatic reconciliation and administrative recovery tooling remain future work. Completed requests can be replayed while the local operation database exists.
+Printouts use one 144-DPI PNG per PDF page, `isPrintOut=true`, page ordering and explicit vertical positioning. The original PDF is separately embedded using `InsertedFile`. This avoids printer drivers, UI automation and PDF-reader dependencies. Images do not form a refreshable native source-document printout association.
 
-## Next milestones
+No write is automatically retried. A failure between remote page allocation and local recording can still have an unknown page ID; exactly-once semantics are not claimed. Known allocated IDs are included in partial-creation errors. Completed requests return the original result.
 
-1. Complete real-account acceptance tests, particularly the same-part PDF attachment/printout combination and long-PDF behavior.
-2. Add page-content verification after publishing and a recoverable status/reconciliation command.
-3. Extend the real-process stdio integration test with successful Graph mocks and broader PDF visual regression samples.
-4. Improve typography, optional embedded font distribution, and mathematical notation if needed.
-5. Add full-text search with explicit indexing/refresh scope.
-6. Add remote Streamable HTTP transport with separate Claude-to-server authorization and server-side Microsoft delegated sign-in.
+## Next improvements
 
-No remote endpoint is exposed by this release. The CLI does not require an Anthropic API key. Existing Claude Projects are a client-side workflow to verify, not a separate server API.
+- A recovery command for inspecting and reconciling pending operations.
+- Better rich-text/table conversion for ordinary notes and optional math rendering.
+- Full-text indexing with explicit notebook scope.
+- Optional Windows CI runner with an opt-in OneNote installation; regular CI remains offline and portable.
+
+Microsoft Graph and its authentication dependencies have been removed. This release intentionally targets local Windows desktop use.
